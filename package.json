@@ -1,0 +1,19 @@
+{
+  "name": "research-app-workshop",
+  "version": "1.0.0",
+  "description": "会議・テーマ発 一次情報リサーチ＆レポート生成アプリ",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@google/genai": "^0.3.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}

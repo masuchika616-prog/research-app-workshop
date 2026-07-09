@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>リサーチレポート生成</title>
+<style>
+  :root {
+    --bg: #FAFBFC;
+    --base: #1B3A4B;
+    --accent: #E8A33D;
+    --text: #2D3436;
+    --sub: #7A8B99;
+    --line: #E1E8ED;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Hiragino Sans", "Noto Sans JP", sans-serif;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  header.bar {
+    background: var(--base);
+    color: #fff;
+    padding: 14px 20px;
+  }
+  header.bar .title { font-size: 22px; font-weight: bold; }
+  header.bar .sub { font-size: 12px; color: #cdd8de; margin-top: 2px; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 20px 64px; }
+
+  /* ステップインジケーター */
+  .steps {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 20px; font-size: 12px; font-weight: bold;
+  }
+  .steps .step {
+    display: flex; align-items: center; gap: 6px;
+    color: var(--sub);
+  }
+  .steps .num {
+    width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--line); color: var(--sub);
+  }
+  .steps .step.done .num { background: var(--base); color: #fff; }
+  .steps .step.active .num { background: var(--accent); color: #fff; }
+  .steps .step.active { color: var(--text); }
+  .steps .arrow { color: var(--line); }
+
+  /* カード */
+  .card {
+    background: #fff; border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    padding: 20px; margin-bottom: 18px;
+  }
+  .card h2 { font-size: 16px; font-weight: bold; color: var(--base); margin: 0 0 14px; }
+  .card.hidden { display: none; }
+
+  /* タブ */
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tab {
+    padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px;
+    background: #fff; color: var(--sub); cursor: pointer; font-size: 13px;
+  }
+  .tab.active { background: var(--base); color: #fff; border-color: var(--base); }
+
+  textarea, input[type="text"] {
+    width: 100%; border: 1px solid var(--line); border-radius: 6px;
+    padding: 10px 12px; font-family: inherit; font-size: 14px; color: var(--text);
+    resize: vertical;
+  }
+  textarea:focus, input[type="text"]:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .field.hidden { display: none; }
+  label.lbl { display: block; font-size: 12px; color: var(--sub); margin-bottom: 6px; }
+
+  /* ボタン */
+  button.primary {
+    margin-top: 14px; background: var(--base); color: #fff; border: none;
+    border-radius: 6px; padding: 11px 20px; font-size: 14px; font-weight: bold;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+  }
+  button.primary:hover { background: #142c39; }
+  button.primary:disabled { opacity: .7; cursor: default; }
+  .spinner {
+    width: 15px; height: 15px; border: 2px solid rgba(255,255,255,.4);
+    border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* サマリー */
+  .summary { margin-bottom: 16px; }
+  .summary .block { margin-bottom: 10px; }
+  .summary .block .head { font-size: 12px; font-weight: bold; color: var(--sub); margin-bottom: 4px; }
+  .summary ul { margin: 0; padding-left: 20px; }
+
+  /* テーマ候補カード（選択式） */
+  .theme {
+    border: 1px solid var(--line); border-radius: 8px; padding: 14px;
+    margin-bottom: 10px; cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .theme:hover { border-color: var(--accent); }
+  .theme.selected { border-color: var(--accent); background: #fdf6ea; }
+  .theme .t-title { font-weight: bold; margin-bottom: 4px; }
+  .theme .t-reason { font-size: 13px; color: var(--sub); }
+
+  /* レポート */
+  .report h3 {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 16px; color: var(--base); margin: 22px 0 8px;
+  }
+  .report h3:first-child { margin-top: 0; }
+  .report h3 .badge {
+    width: 22px; height: 22px; border-radius: 50%; flex: none;
+    background: var(--accent); color: #fff; font-size: 12px; font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .report ul { margin: 0 0 8px; padding-left: 22px; }
+  .report p { margin: 0 0 8px; }
+
+  .msg { color: #b23b3b; font-size: 13px; margin-top: 10px; }
+  .note { font-size: 12px; color: var(--sub); }
+  .report-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  /* 印刷（PDF保存）時はレポート本文だけをきれいに出す */
+  @media print {
+    body { background: #fff; }
+    header.bar, .steps, #cardInput, #cardThemes,
+    .report-actions, .msg { display: none !important; }
+    main { max-width: none; padding: 0; }
+    #cardReport { border: none; box-shadow: none; margin: 0; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="title">一次情報リサーチ＆レポート生成</div>
+  <div class="sub">会議の文字起こし・調査テーマから、AIが調査レポートを作成します</div>
+</header>
+
+<main>
+  <!-- ステップインジケーター -->
+  <div class="steps" id="steps">
+    <div class="step active" data-step="1"><span class="num">1</span>入力</div>
+    <span class="arrow">→</span>
+    <div class="step" data-step="2"><span class="num">2</span>テーマ選択</div>
+    <span class="arrow">→</span>
+    <div class="step" data-step="3"><span class="num">3</span>レポート</div>
+  </div>
+
+  <!-- セクションA：入力 -->
+  <section class="card" id="cardInput">
+    <h2>調査の元になる情報を入力</h2>
+    <div class="tabs">
+      <div class="tab active" data-tab="transcript">文字起こしから調査</div>
+      <div class="tab" data-tab="theme">テーマから調査</div>
+    </div>
+
+    <div class="field" id="fieldTranscript">
+      <label class="lbl">会議の文字起こしを貼り付け</label>
+      <textarea id="transcript" rows="10" placeholder="会議の文字起こしをここに貼り付けてください"></textarea>
+    </div>
+    <div class="field hidden" id="fieldTheme">
+      <label class="lbl">調べたいテーマ</label>
+      <input type="text" id="theme" placeholder="例：中小企業向けAI研修は補助金の対象になるか">
+    </div>
+
+    <button class="primary" id="btnThemes">テーマ候補を出す</button>
+    <div class="msg" id="msgInput"></div>
+  </section>
+
+  <!-- セクションB：テーマ選択 -->
+  <section class="card hidden" id="cardThemes">
+    <h2>調査テーマを選ぶ</h2>
+    <div class="summary hidden" id="summary"></div>
+    <div id="themeList"></div>
+    <button class="primary" id="btnResearch">このテーマで調査開始</button>
+    <div class="msg" id="msgThemes"></div>
+  </section>
+
+  <!-- セクションC：レポート表示 -->
+  <section class="card hidden" id="cardReport">
+    <h2>調査レポート</h2>
+    <div class="report" id="report"></div>
+    <div class="report-actions">
+      <button class="primary" id="btnCopy">レポートをコピー</button>
+      <button class="primary" id="btnPdf">PDFで保存</button>
+    </div>
+    <div class="msg" id="msgReport"></div>
+  </section>
+</main>
+
+<script>
+  // ---- 状態 ----
+  let currentMode = "transcript";   // "transcript" | "theme"
+  let originalText = "";            // テーマ提案に使った元テキスト
+  let selectedTheme = null;
+  let reportMarkdown = "";
+
+  // ---- 要素 ----
+  const $ = (id) => document.getElementById(id);
+
+  // ---- ステップ表示更新 ----
+  function setStep(n) {
+    document.querySelectorAll("#steps .step").forEach((el) => {
+      const s = Number(el.dataset.step);
+      el.classList.remove("active", "done");
+      if (s < n) el.classList.add("done");
+      else if (s === n) el.classList.add("active");
+    });
+  }
+
+  // ---- タブ切替 ----
+  document.querySelectorAll(".tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      currentMode = tab.dataset.tab;
+      $("fieldTranscript").classList.toggle("hidden", currentMode !== "transcript");
+      $("fieldTheme").classList.toggle("hidden", currentMode !== "theme");
+    });
+  });
+
+  // ---- ボタンの処理中表示 ----
+  function setLoading(btn, loading, loadingLabel, normalLabel) {
+    if (loading) {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span>' + loadingLabel;
+    } else {
+      btn.disabled = false;
+      btn.textContent = normalLabel;
+    }
+  }
+
+  // ---- 決定事項などのサマリー描画 ----
+  function renderSummary(summary) {
+    const box = $("summary");
+    if (!summary) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+    const block = (head, arr) => {
+      if (!arr || arr.length === 0) return "";
+      const items = arr.map((x) => "<li>" + escapeHtml(x) + "</li>").join("");
+      return '<div class="block"><div class="head">' + head + '</div><ul>' + items + '</ul></div>';
+    };
+    box.innerHTML =
+      block("決定事項", summary.decisions) +
+      block("タスク", summary.tasks) +
+      block("未確認事項", summary.open_questions);
+    box.classList.toggle("hidden", box.innerHTML === "");
+  }
+
+  // ---- テーマ候補描画 ----
+  function renderThemes(themes) {
+    const list = $("themeList");
+    list.innerHTML = "";
+    selectedTheme = null;
+    themes.forEach((t, i) => {
+      const el = document.createElement("div");
+      el.className = "theme";
+      el.innerHTML =
+        '<div class="t-title">' + escapeHtml(t.title) + '</div>' +
+        '<div class="t-reason">' + escapeHtml(t.reason || "") + '</div>';
+      el.addEventListener("click", () => {
+        document.querySelectorAll(".theme").forEach((x) => x.classList.remove("selected"));
+        el.classList.add("selected");
+        selectedTheme = t.title;
+      });
+      list.appendChild(el);
+    });
+  }
+
+  // ---- テーマ候補を出す ----
+  $("btnThemes").addEventListener("click", async () => {
+    $("msgInput").textContent = "";
+    const text = currentMode === "transcript" ? $("transcript").value : $("theme").value;
+    if (!text.trim()) { $("msgInput").textContent = "テキストを入力してください。"; return; }
+
+    setLoading($("btnThemes"), true, "調査中…", "テーマ候補を出す");
+    try {
+      const r = await fetch("/api/themes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: currentMode, text }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || "エラーが発生しました。");
+
+      originalText = text;
+      renderSummary(data.summary);
+      renderThemes(data.themes || []);
+      $("cardThemes").classList.remove("hidden");
+      $("cardReport").classList.add("hidden");
+      setStep(2);
+      $("cardThemes").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      $("msgInput").textContent = e.message;
+    } finally {
+      setLoading($("btnThemes"), false, "調査中…", "テーマ候補を出す");
+    }
+  });
+
+  // ---- 調査開始 ----
+  $("btnResearch").addEventListener("click", async () => {
+    $("msgThemes").textContent = "";
+    if (!selectedTheme) { $("msgThemes").textContent = "テーマを1つ選んでください。"; return; }
+
+    setLoading($("btnResearch"), true, "調査中…", "このテーマで調査開始");
+    try {
+      const r = await fetch("/api/research", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: selectedTheme, context: originalText }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || "エラーが発生しました。");
+
+      reportMarkdown = data.report || "";
+      $("report").innerHTML = renderReport(reportMarkdown);
+      $("cardReport").classList.remove("hidden");
+      setStep(3);
+      $("cardReport").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      $("msgThemes").textContent = e.message;
+    } finally {
+      setLoading($("btnResearch"), false, "調査中…", "このテーマで調査開始");
+    }
+  });
+
+  // ---- コピー ----
+  $("btnCopy").addEventListener("click", async () => {
+    $("msgReport").textContent = "";
+    try {
+      await navigator.clipboard.writeText(reportMarkdown);
+      $("msgReport").style.color = "#1B3A4B";
+      $("msgReport").textContent = "コピーしました（Markdown形式）。";
+    } catch {
+      $("msgReport").style.color = "#b23b3b";
+      $("msgReport").textContent = "コピーに失敗しました。手動で選択してください。";
+    }
+  });
+
+  // ---- PDFで保存（ブラウザの印刷ダイアログで「PDFとして保存」を選ぶ）----
+  $("btnPdf").addEventListener("click", () => {
+    if (!reportMarkdown) {
+      $("msgReport").style.color = "#b23b3b";
+      $("msgReport").textContent = "保存できるレポートがありません。";
+      return;
+    }
+    window.print();
+  });
+
+  // ---- 簡易Markdown→HTML（見出し・箇条書き・段落のみ）----
+  function renderReport(md) {
+    const lines = md.split("\n");
+    let html = "";
+    let inList = false;
+    const closeList = () => { if (inList) { html += "</ul>"; inList = false; } };
+
+    for (let raw of lines) {
+      const line = raw.trimEnd();
+      // 見出し（## 1. 結論 など）
+      const h = line.match(/^#{1,6}\s*(.+)$/);
+      if (h) {
+        closeList();
+        const numMatch = h[1].match(/^(\d+)[\.\)]\s*(.+)$/);
+        if (numMatch) {
+          html += '<h3><span class="badge">' + numMatch[1] + '</span>' + escapeHtml(numMatch[2]) + '</h3>';
+        } else {
+          html += '<h3>' + escapeHtml(h[1]) + '</h3>';
+        }
+        continue;
+      }
+      // 箇条書き
+      const li = line.match(/^\s*[-*・]\s+(.+)$/);
+      if (li) {
+        if (!inList) { html += "<ul>"; inList = true; }
+        html += "<li>" + inline(li[1]) + "</li>";
+        continue;
+      }
+      // 空行
+      if (line.trim() === "") { closeList(); continue; }
+      // 通常段落
+      closeList();
+      html += "<p>" + inline(line) + "</p>";
+    }
+    closeList();
+    return html || "<p class='note'>レポートが空でした。</p>";
+  }
+
+  // インライン装飾（**太字** とリンク）
+  function inline(text) {
+    let t = escapeHtml(text);
+    t = t.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    t = t.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    return t;
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+</script>
+</body>
+</html>

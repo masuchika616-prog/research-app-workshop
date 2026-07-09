@@ -1,0 +1,15 @@
+# Render 用の設定ファイル（Blueprint）。
+# Renderの管理画面で「New +」→「Blueprint」からこのリポジトリを選ぶと、この内容で自動作成される。
+services:
+  - type: web
+    name: research-app-workshop
+    runtime: node
+    plan: free            # 無料プラン
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false        # 秘密キーはファイルに書かず、Renderの管理画面で設定する
+      # X検索（フェーズ3）を使う場合だけ、下も管理画面で設定する
+      - key: TWITTERAPI_IO_KEY
+        sync: false
